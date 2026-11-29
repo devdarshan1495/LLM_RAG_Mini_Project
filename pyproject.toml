@@ -1,13 +1,14 @@
 [project]
 name = "llm-rag-mini-project"
 version = "0.1.0"
-description = "Parser stage for the Harbourlight PDF archive"
+description = "Repeatable PDF ingestion and vector indexing pipeline for the Harbourlight archive"
 readme = "README.md"
 authors = [
     { name = "Rohan Vashisht", email = "rohanprogrammer1@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "chromadb>=1.5.9",
     "numpy>=2.5.5",
     "opencv-python-headless>=5.1.0.95",
     "pdfplumber>=0.11.11",
@@ -16,7 +17,8 @@ dependencies = [
 ]
 
 [project.scripts]
-ingest-parser = "llm_rag_mini_project.ingest_parser:main"
+ingest-archive = "llm_rag_mini_project.pipeline:main"
+ingest-parser = "llm_rag_mini_project.ingestion.ingest_parser:main"
 
 [build-system]
 requires = ["uv_build>=0.12.17,<0.13.0"]

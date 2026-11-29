@@ -1,5 +1,1 @@
-"""LLM RAG mini project."""
-
-from .ingest_parser import main
-
-__all__ = ["main"]
+"""Harbourlight Shipping Agency PDF RAG ingestion package."""

@@ -6,7 +6,7 @@ from pathlib import Path
 import chromadb
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-from config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
+from llm_rag_mini_project.config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
 
 
 def get_embedder() -> ONNXMiniLM_L6_V2:

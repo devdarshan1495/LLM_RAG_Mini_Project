@@ -62,7 +62,7 @@ import pytesseract
 
 # The project root is derived from this file, so the script works regardless
 # of the directory from which it is launched.
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 INPUT_DIR = PROJECT_ROOT / "Data"
 OUTPUT_DIR = PROJECT_ROOT / "parsed_out"
 

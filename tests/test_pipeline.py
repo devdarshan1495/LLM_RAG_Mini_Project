@@ -1,16 +1,19 @@
 """Runnable assert-based self-checks for parser, metadata, chunking, and vector store idempotency."""
 
+import sys
 import tempfile
 from pathlib import Path
 
-from chunker import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from llm_rag_mini_project.chunking.chunker import (
     chunk_clause_aware,
     chunk_sentence_aware,
     chunk_table_row_aware,
     make_chunk_id,
 )
-from metadata import detect_language
-from vector_store import (
+from llm_rag_mini_project.ingestion.metadata import detect_language
+from llm_rag_mini_project.vectordb.vector_store import (
     get_collection,
     get_embedder,
     search_chunks,

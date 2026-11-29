@@ -1,12 +1,15 @@
 """Demonstrate Task 5 (circular version updates) and filtered vector retrieval."""
 
 import json
+import sys
 import tempfile
 from pathlib import Path
 
-from config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, OUTPUT_DIR
-from ingest import ingest_single_pdf
-from vector_store import get_collection, get_embedder, search_chunks
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from llm_rag_mini_project.config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, OUTPUT_DIR
+from llm_rag_mini_project.pipeline import ingest_single_pdf
+from llm_rag_mini_project.vectordb.vector_store import get_collection, get_embedder, search_chunks
 
 
 def demonstrate_version_updates() -> list[dict]:

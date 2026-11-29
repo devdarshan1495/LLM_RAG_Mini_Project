@@ -2,15 +2,22 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
 
-from config import DATA_DIR, OUTPUT_DIR
-from chunker import chunk_clause_aware, chunk_fixed_window, chunk_table_row_aware
-from metadata import build_document_metadata
-from parser import parse_pdf
-from vector_store import get_embedder
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from llm_rag_mini_project.chunking.chunker import (
+    chunk_clause_aware,
+    chunk_fixed_window,
+    chunk_table_row_aware,
+)
+from llm_rag_mini_project.config import DATA_DIR, OUTPUT_DIR
+from llm_rag_mini_project.ingestion.metadata import build_document_metadata
+from llm_rag_mini_project.ingestion.parser import parse_pdf
+from llm_rag_mini_project.vectordb.vector_store import get_embedder
 
 # Curated evaluation queries grounded in real PDFs across Data/
 EVAL_QUERIES = [

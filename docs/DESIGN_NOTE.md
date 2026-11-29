@@ -4,7 +4,7 @@
 
 The `Data/` directory contains **52 PDF files** (151 pages across **49 unique PDFs**; 3 files are exact SHA-256 duplicates: `Notification_05.pdf`, `Notification_47_2026_27_0.pdf`, and `Notification_No_07_0.pdf`).
 
-Each PDF is routed page-by-page in [`parser.py`](parser.py):
+Each PDF is routed page-by-page in [`parser.py`](../src/llm_rag_mini_project/ingestion/parser.py):
 
 1. **Born-digital text + tables**: Extracted with `pymupdf` (`get_text`) and `pdfplumber` (`find_tables`). When a page contains tables, text blocks inside table bounding boxes are excluded from prose extraction so table rows are not indexed twice.
 2. **OCR fallback (`< 40` extracted characters per page)**: Pages without a usable text layer (121 of 151 pages across the 49 unique PDFs) are rendered at 150 DPI and processed via macOS Vision (`ocr_helper.swift`, configured for `"en-US"` and `"hi-IN"` mixed scripts), with an automatic `tesseract -l eng+hin` fallback on non-macOS systems.
@@ -12,7 +12,7 @@ Each PDF is routed page-by-page in [`parser.py`](parser.py):
 
 ## 2. Document Types & Type-Aware Chunking Strategies
 
-Documents are classified structurally in [`metadata.py`](metadata.py) and chunked in [`chunker.py`](chunker.py):
+Documents are classified structurally in [`metadata.py`](../src/llm_rag_mini_project/ingestion/metadata.py) and chunked in [`chunker.py`](../src/llm_rag_mini_project/chunking/chunker.py):
 
 | Document Type | Count (Docs / Chunks) | Strategy | Parameters | Why |
 | --- | --- | --- | --- | --- |
@@ -22,11 +22,11 @@ Documents are classified structurally in [`metadata.py`](metadata.py) and chunke
 | `scanned_notice` | 28 / 102 | Fixed window with word-snap overlap | `chunk_size=800`, `overlap=120` | Handles single-column OCR'd circulars with stamps/signatures while indexing any embedded tables row-aware. |
 | `bilingual_notice` | 0* | Sentence/danda-aware | `chunk_size=800`, `overlap=120` | Automatically triggered whenever Devanagari (`\u0900-\u097F`) is detected (`hi` or `en+hi`), splitting cleanly on both `.` and Hindi danda `।`. |
 
-*\*All 49 unique PDFs in `Data/` are English (`en`); mixed English/Hindi detection, OCR (`en-US`, `hi-IN`), and danda sentence splitting are verified in `tests_check.py`.*
+*\*All 49 unique PDFs in `Data/` are English (`en`); mixed English/Hindi detection, OCR (`en-US`, `hi-IN`), and danda sentence splitting are verified in [`test_pipeline.py`](../tests/test_pipeline.py).*
 
 ## 3. Chunking Experiment Justification
 
-[`experiment.py`](experiment.py) evaluates four chunking configurations on 10 real queries across the corpus using the same `all-MiniLM-L6-v2` ONNX embeddings (`outputs/chunking_experiment.json`):
+[`run_experiment.py`](../scripts/run_experiment.py) evaluates four chunking configurations on 10 real queries across the corpus using the same `all-MiniLM-L6-v2` ONNX embeddings (`outputs/chunking_experiment.json`):
 
 | Config | Chunks | Avg Chars | Recall@3 | MRR@5 | Clause Boundary Integrity | Table Header Retention |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -58,9 +58,9 @@ Every chunk stored in ChromaDB (`harbourlight_archive`, cosine HNSW, `all-MiniLM
 **Deterministic Chunk ID (`make_chunk_id`):**
 `{document_id}_v{version}_c{chunk_index:04d}_{sha256(document_id|version|chunk_index|text)[:10]}`
 
-Because IDs are deterministic and `upsert_chunks()` checks existing IDs before embedding, rerunning `ingest.py` skips all existing chunks (`chunks_added = 0`, `chunks_skipped_existing = 535`, `chunks_marked_superseded = 0`), while exact byte duplicates in `Data/` are deduplicated by `file_hash`.
+Because IDs are deterministic and `upsert_chunks()` checks existing IDs before embedding, rerunning `pipeline.py` skips all existing chunks (`chunks_added = 0`, `chunks_skipped_existing = 535`, `chunks_marked_superseded = 0`), while exact byte duplicates in `Data/` are deduplicated by `file_hash`.
 
-**Version Superseding (`demo.py` / `outputs/version_update_demo.json`):**
+**Version Superseding (`scripts/run_demo.py` / `outputs/version_update_demo.json`):**
 When a newer circular in a `series_id` arrives via `ingest_single_pdf()`, `supersede_older_versions()` updates all prior chunks in ChromaDB to `status="superseded"` and `superseded_by=<new_doc_id>`, while `search_chunks(..., active_only=True)` filters to `status == "active"`:
 - **RoDTEP Rates (`series_rodtep_rates`)**: `Notification_60.pdf` (v1) → `CORRIGENDUM_Notification_60.pdf` (v2, supersedes 2) → `Notification_66.pdf` (v3, supersedes 4; active = 4).
 - **Halal Certification (`series_halal_certification`)**: `Notification_No_23_04_20241_0.pdf` (v1) → `Notification_59.pdf` (v2, supersedes 2) → `28_2026_27_Notification.pdf` (v3, supersedes 7) → `Notification_48_2026_27.pdf` (v4, supersedes 10; active = 3).

@@ -3,7 +3,7 @@
 import hashlib
 import re
 
-from config import CHUNKING_CONFIG
+from llm_rag_mini_project.config import CHUNKING_CONFIG
 
 # Split on numbered clauses ("1.", "6.1"), lettered bullets ("(a)", "i."), or "Para 2.52".
 CLAUSE_BOUNDARY_RE = re.compile(

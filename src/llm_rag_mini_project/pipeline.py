@@ -6,11 +6,11 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, OUTPUT_DIR
-from chunker import chunk_document
-from metadata import build_document_metadata, resolve_series_versions
-from parser import file_sha256, parse_pdf
-from vector_store import (
+from llm_rag_mini_project.chunking.chunker import chunk_document
+from llm_rag_mini_project.config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, OUTPUT_DIR
+from llm_rag_mini_project.ingestion.metadata import build_document_metadata, resolve_series_versions
+from llm_rag_mini_project.ingestion.parser import file_sha256, parse_pdf
+from llm_rag_mini_project.vectordb.vector_store import (
     export_collection_jsonl,
     get_collection,
     get_embedder,

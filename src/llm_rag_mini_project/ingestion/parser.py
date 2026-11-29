@@ -12,9 +12,9 @@ from pathlib import Path
 import pdfplumber
 import pymupdf
 
-from config import BASE_DIR, MIN_TEXT_CHARS_PER_PAGE, OCR_DPI
+from llm_rag_mini_project.config import BASE_DIR, MIN_TEXT_CHARS_PER_PAGE, OCR_DPI
 
-OCR_SWIFT = BASE_DIR / "ocr_helper.swift"
+OCR_SWIFT = Path(__file__).resolve().parent / "ocr_helper.swift"
 OCR_BIN = BASE_DIR / "ocr_bin"
 
 NOISE_LINE_RE = re.compile(
