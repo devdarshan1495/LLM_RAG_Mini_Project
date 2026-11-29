@@ -8,7 +8,6 @@ parsed_out/*
 !parsed_out/.gitkeep
 
 # Local build / temp artifacts
-ocr_bin
 tmp/
 
 # OS

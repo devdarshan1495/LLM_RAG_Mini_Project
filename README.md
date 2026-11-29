@@ -24,8 +24,7 @@ src/llm_rag_mini_project/
     pipeline.py                        # end-to-end ingestion CLI (`ingest-archive`)
     ingestion/
         __init__.py
-        ocr_helper.swift               # native macOS Vision OCR helper (en-US + hi-IN)
-        parser.py                      # PyMuPDF + pdfplumber tables + Vision/Tesseract OCR
+        parser.py                      # PyMuPDF + pdfplumber tables + Tesseract TSV OCR
         metadata.py                    # title, ISO date, language, doc type & version series
         ingest_parser.py               # standalone Task 1 Tesseract + OpenCV parser (`ingest-parser`)
     chunking/
@@ -48,14 +47,15 @@ uv pip install -e . --no-deps          # install local package cleanly into exis
 uv sync
 ```
 
-### OCR Engine
+### OCR Engine (Tesseract)
 
-- On **macOS**, `parser.py` uses Apple's native Vision framework via `src/llm_rag_mini_project/ingestion/ocr_helper.swift` (supports `en-US` and `hi-IN`) with zero extra installs.
-- On **Linux / Debian** or when running `ingest_parser.py` (`Tesseract`), install Tesseract separately:
+Both `parser.py` and `ingest_parser.py` use **Tesseract** (`--oem 1`, English by default via `OCR_LANG = "eng"`, or `"eng+hin"` for mixed English/Hindi PDFs):
 
 ```bash
 # macOS
 brew install tesseract
+# (optional for Hindi OCR)
+brew install tesseract-lang
 
 # Ubuntu / Debian
 sudo apt install tesseract-ocr tesseract-ocr-eng

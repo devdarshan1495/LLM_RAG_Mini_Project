@@ -12,7 +12,8 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 
 # Parsing & OCR thresholds
 MIN_TEXT_CHARS_PER_PAGE = 40
-OCR_DPI = 150
+OCR_DPI = 200
+OCR_LANG = "eng"  # Change to "eng+hin" when ingesting mixed English/Hindi PDFs
 
 # Type-aware chunking parameters (justified by experiment.py)
 CHUNKING_CONFIG = {

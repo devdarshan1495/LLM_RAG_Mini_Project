@@ -56,11 +56,11 @@ def extract_title(parsed_doc: dict) -> str:
                 if re.match(r"^(S\.O\.|In exercise|No\.|Notification|Dated)", nxt, re.IGNORECASE):
                     break
                 parts.append(nxt)
-                if nxt.endswith(("reg.", "regarding.", "regarding")):
+                if re.search(r"reg(?:arding)?\.?$", nxt, re.IGNORECASE):
                     break
             title = _clean_ocr_noise(" ".join(parts))
-            title = re.sub(r"\s*[-–]?\s*reg(?:arding)?\.?$", "", title, flags=re.IGNORECASE)
-            return title.lstrip("-– ").strip()
+            title = re.sub(r"\s*[-–—]?\s*reg(?:arding)?\.?$", "", title, flags=re.IGNORECASE)
+            return title.lstrip("-–— ").strip()
 
     for ln in p1_lines:
         if re.search(r"(Notification|Public Notice|Corrigendum)", ln, re.IGNORECASE):
@@ -80,11 +80,11 @@ DATE_PATTERNS = [
 
 
 def _parse_date_text(text: str) -> str | None:
-    # Fix common OCR date glitches (e.g., "3oS", "23'd", "09™", "20 | 08/2026")
-    text = _clean_ocr_noise(text)
+    # Fix common OCR date glitches (e.g., "3oS", "23'd", "09™", "24»", "§", "20 | 08/2026")
+    text = _clean_ocr_noise(text).replace("§", "5")
     text = re.sub(r"\b3oS", "30 ", text)
     text = re.sub(r"\s*\|\s*", "/", text)
-    text = re.sub(r"\b(\d{1,2})\s*(?:['\"”’]?[stndrdh]{1,2}|™|&|\")(?=\s|,|$)", r"\1", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(\d{1,2})\s*(?:['\"”’‘]?[stndrdh*]{1,2}|™|&|\"|»)(?=\s|,|$)", r"\1", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(\d{1,2})([A-Za-z]+)", r"\1 \2", text)
     text = re.sub(r"([A-Za-z]+)(\d{4})", r"\1 \2", text)
 
@@ -109,10 +109,11 @@ def extract_date(parsed_doc: dict) -> str:
             if parsed := _parse_date_text(ln):
                 return parsed
 
-    if parsed := _parse_date_text("\n".join(lines)):
+    header = "\n".join(lines)
+    if parsed := _parse_date_text(header):
         return parsed
 
-    ym = re.search(r"(20\d{2})", parsed_doc["file_name"])
+    ym = re.search(r"(20\d{2})", f"{parsed_doc['file_name']} {header}")
     return f"{ym.group(1)}-01-01" if ym else "1970-01-01"
 
 

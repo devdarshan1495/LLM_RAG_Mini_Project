@@ -1,22 +1,22 @@
-"""Stage 1: Parse PDFs with native text extraction, table extraction, and OCR fallback."""
+"""Stage 1: Parse PDFs with native text extraction, table extraction, and Tesseract OCR fallback."""
 
+import csv
 import hashlib
-import json
+import io
+import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pdfplumber
 import pymupdf
 
-from llm_rag_mini_project.config import BASE_DIR, MIN_TEXT_CHARS_PER_PAGE, OCR_DPI
+from llm_rag_mini_project.config import MIN_TEXT_CHARS_PER_PAGE, OCR_DPI, OCR_LANG
 
-OCR_SWIFT = Path(__file__).resolve().parent / "ocr_helper.swift"
-OCR_BIN = BASE_DIR / "ocr_bin"
-
+# Strip HTML-to-PDF converter watermarks seen in older notifications
 NOISE_LINE_RE = re.compile(
     r"^(pdfcrowd\.com|PRO version|Are you a developer\?.*HTML to PDF API)$",
     re.IGNORECASE,
@@ -47,7 +47,6 @@ def _clean_table(raw_table: list[list]) -> list[list[str]]:
         cells = [" ".join((c or "").split()) for c in row]
         if any(cells):
             cleaned.append(cells)
-    # Drop columns that are completely empty in every row
     if not cleaned:
         return []
     width = max(len(r) for r in cleaned)
@@ -58,48 +57,76 @@ def _clean_table(raw_table: list[list]) -> list[list[str]]:
     return [[r[c] for c in keep_cols] for r in padded]
 
 
-def _ensure_ocr_binary() -> Path | None:
-    if sys.platform != "darwin" or not shutil.which("swiftc") or not OCR_SWIFT.exists():
-        return None
-    if not OCR_BIN.exists() or OCR_SWIFT.stat().st_mtime > OCR_BIN.stat().st_mtime:
-        subprocess.run(["swiftc", str(OCR_SWIFT), "-o", str(OCR_BIN)], check=True)
-    return OCR_BIN
+def _tsv_to_ocr_items(tsv_text: str, img_w: int, img_h: int, col_gap: float = 0.022) -> list[dict]:
+    """Convert Tesseract TSV output into row-ordered, column-split OCR items."""
+    words = []
+    # QUOTE_NONE prevents literal quotation marks on scanned pages from swallowing TSV rows.
+    for row in csv.DictReader(io.StringIO(tsv_text), delimiter="\t", quoting=csv.QUOTE_NONE):
+        if row.get("level") != "5":
+            continue
+        # Remove stray ruled-border pipe characters recognized by Tesseract
+        txt = (row.get("text") or "").strip().strip("|").strip()
+        if not txt:
+            continue
+        words.append({
+            "x": int(row["left"]) / img_w,
+            "y": int(row["top"]) / img_h,
+            "w": int(row["width"]) / img_w,
+            "text": txt,
+        })
+
+    if not words:
+        return []
+
+    # Group words into visual y-bands first, then sort left-to-right within each row
+    words.sort(key=lambda word: word["y"])
+    rows: list[list[dict]] = []
+    for word in words:
+        if not rows or abs(word["y"] - rows[-1][0]["y"]) > 0.012:
+            rows.append([word])
+        else:
+            rows[-1].append(word)
+
+    items: list[dict] = []
+    for row in rows:
+        row.sort(key=lambda word: word["x"])
+        row_start = len(items)
+        for word in row:
+            if len(items) > row_start and word["x"] - (items[-1]["x"] + items[-1]["w"]) < col_gap:
+                prev = items[-1]
+                prev["w"] = max(prev["w"], (word["x"] + word["w"]) - prev["x"])
+                prev["text"] += " " + word["text"]
+            else:
+                items.append(dict(word))
+    return items
 
 
-def _run_ocr_batch(image_paths: list[Path]) -> dict[str, list[dict]]:
-    """Run OCR on rendered page PNGs; returns {path_str: [{x, y, w, text}, ...]}."""
-    if not image_paths:
+def _ocr_single_image(task: tuple[Path, int, int, str]) -> tuple[str, list[dict]]:
+    img_path, img_w, img_h, lang = task
+    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+    tsv = subprocess.check_output(
+        ["tesseract", str(img_path), "stdout", "-l", lang, "--oem", "1", "--psm", "3", "tsv"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    return str(img_path), _tsv_to_ocr_items(tsv, img_w, img_h)
+
+
+def _run_ocr_batch(page_images: list[tuple[Path, int, int]]) -> dict[str, list[dict]]:
+    """Run Tesseract TSV OCR on rendered page PNGs in parallel."""
+    if not page_images:
         return {}
+    if not shutil.which("tesseract"):
+        raise RuntimeError("Tesseract binary not found. Install via `brew install tesseract`.")
 
-    ocr_bin = _ensure_ocr_binary()
-    results: dict[str, list[dict]] = {}
-    if ocr_bin:
-        cmd = [str(ocr_bin)] + [str(p) for p in image_paths]
-        out = subprocess.check_output(cmd, text=True)
-        for line in out.strip().splitlines():
-            rec = json.loads(line)
-            results[rec["path"]] = rec["items"]
-        return results
-
-    # Cross-platform fallback if running outside macOS with Tesseract installed
-    if shutil.which("tesseract"):
-        for p in image_paths:
-            txt = subprocess.check_output(
-                ["tesseract", str(p), "stdout", "-l", "eng+hin"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            )
-            results[str(p)] = [
-                {"x": 0.0, "y": i * 0.02, "w": 1.0, "text": ln}
-                for i, ln in enumerate(txt.splitlines())
-                if ln.strip()
-            ]
-        return results
-
-    raise RuntimeError("No OCR backend found (requires macOS swiftc or tesseract).")
+    tasks = [(path, w, h, OCR_LANG) for path, w, h in page_images]
+    workers = min(4, len(tasks), os.cpu_count() or 2)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(pool.map(_ocr_single_image, tasks))
 
 
-def _is_gapped_row(row: list[dict], min_gap: float = 0.035) -> bool:
+def _is_gapped_row(row: list[dict], min_gap: float = 0.022) -> bool:
     """Return True if at least two items in the same visual row have a column gap."""
     return any(
         row[idx + 1]["x"] - (row[idx]["x"] + row[idx]["w"]) >= min_gap
@@ -112,7 +139,6 @@ def _ocr_items_to_text_and_tables(items: list[dict]) -> tuple[str, list[list[lis
     if not items:
         return "", []
 
-    # Sort top-to-bottom then left-to-right, grouping items within 1.2% page height into rows
     ordered = sorted(items, key=lambda item: (item["y"], item["x"]))
     rows: list[list[dict]] = []
     for item in ordered:
@@ -173,7 +199,7 @@ def _extract_born_digital(fitz_page: pymupdf.Page, plumber_page) -> tuple[str, l
 
 
 def parse_pdf(pdf_path: Path) -> dict:
-    """Parse one PDF page-by-page, falling back to OCR on scanned pages."""
+    """Parse one PDF page-by-page, falling back to Tesseract OCR on scanned pages."""
     pdf_path = Path(pdf_path)
     doc_hash = file_sha256(pdf_path)
     pages_out: list[dict] = []
@@ -196,11 +222,14 @@ def parse_pdf(pdf_path: Path) -> dict:
         if ocr_indices:
             with tempfile.TemporaryDirectory() as td:
                 png_map: dict[int, Path] = {}
+                page_images: list[tuple[Path, int, int]] = []
                 for idx in ocr_indices:
                     png = Path(td) / f"page_{idx + 1}.png"
-                    fitz_doc[idx].get_pixmap(dpi=OCR_DPI).save(str(png))
+                    pix = fitz_doc[idx].get_pixmap(dpi=OCR_DPI)
+                    pix.save(str(png))
                     png_map[idx] = png
-                ocr_items = _run_ocr_batch(list(png_map.values()))
+                    page_images.append((png, pix.width, pix.height))
+                ocr_items = _run_ocr_batch(page_images)
                 for idx, png in png_map.items():
                     text, tables = _ocr_items_to_text_and_tables(ocr_items.get(str(png), []))
                     pages_out[idx]["text"] = text

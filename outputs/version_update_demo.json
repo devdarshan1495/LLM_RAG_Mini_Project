@@ -33,7 +33,7 @@
       "file_name": "Notification_66.pdf",
       "version": 3,
       "status": "active",
-      "score": 0.6466
+      "score": 0.6533
     }
   },
   {
@@ -52,7 +52,7 @@
         "document_id": "doc_e48453dde46e",
         "series_id": "series_halal_certification",
         "version": 2,
-        "chunks_added": 5,
+        "chunks_added": 6,
         "chunks_marked_superseded": 2
       },
       {
@@ -61,7 +61,7 @@
         "series_id": "series_halal_certification",
         "version": 3,
         "chunks_added": 3,
-        "chunks_marked_superseded": 7
+        "chunks_marked_superseded": 8
       },
       {
         "file_name": "Notification_48_2026_27.pdf",
@@ -69,16 +69,16 @@
         "series_id": "series_halal_certification",
         "version": 4,
         "chunks_added": 3,
-        "chunks_marked_superseded": 10
+        "chunks_marked_superseded": 11
       }
     ],
     "active_chunks": 3,
-    "superseded_chunks": 10,
+    "superseded_chunks": 11,
     "top_active_hit": {
       "file_name": "Notification_48_2026_27.pdf",
       "version": 4,
       "status": "active",
-      "score": 0.5754
+      "score": 0.5671
     }
   }
 ]

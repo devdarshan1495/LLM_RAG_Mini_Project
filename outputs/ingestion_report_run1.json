@@ -10,29 +10,29 @@
   ],
   "pages_parsed": 151,
   "ocr_pages": 121,
-  "tables_extracted": 97,
-  "chunks_created": 535,
-  "chunks_added": 535,
+  "tables_extracted": 125,
+  "chunks_created": 597,
+  "chunks_added": 597,
   "chunks_skipped_existing": 0,
   "chunks_marked_superseded": 0,
   "collection_count_before": 0,
-  "collection_count_after": 535,
+  "collection_count_after": 597,
   "failures": 0,
   "failure_details": [],
   "documents_by_type": {
-    "tabular_schedule": 8,
-    "clause_document": 5,
-    "scanned_notice": 28,
+    "tabular_schedule": 10,
+    "clause_document": 4,
+    "scanned_notice": 27,
     "circular": 8
   },
   "chunks_by_type": {
-    "tabular_schedule": 368,
-    "clause_document": 46,
-    "scanned_notice": 102,
+    "tabular_schedule": 433,
+    "clause_document": 41,
+    "scanned_notice": 104,
     "circular": 19
   },
   "documents_by_language": {
     "en": 49
   },
-  "time_taken_seconds": 74.02
+  "time_taken_seconds": 110.78
 }
