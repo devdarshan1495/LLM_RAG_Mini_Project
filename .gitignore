@@ -1,0 +1,11 @@
+# uv / Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Parser outputs (keep the folder itself in the repo)
+parsed_out/*
+!parsed_out/.gitkeep
+
+# OS
+.DS_Store
