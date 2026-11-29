@@ -1,0 +1,84 @@
+[
+  {
+    "example": "RoDTEP Rates Policy",
+    "ingestion_steps": [
+      {
+        "file_name": "Notification_60.pdf",
+        "document_id": "doc_0a42ed07f6d6",
+        "series_id": "series_rodtep_rates",
+        "version": 1,
+        "chunks_added": 2,
+        "chunks_marked_superseded": 0
+      },
+      {
+        "file_name": "CORRIGENDUM_Notification_60.pdf",
+        "document_id": "doc_2422bf6453ba",
+        "series_id": "series_rodtep_rates",
+        "version": 2,
+        "chunks_added": 2,
+        "chunks_marked_superseded": 2
+      },
+      {
+        "file_name": "Notification_66.pdf",
+        "document_id": "doc_9d1063f2887d",
+        "series_id": "series_rodtep_rates",
+        "version": 3,
+        "chunks_added": 4,
+        "chunks_marked_superseded": 4
+      }
+    ],
+    "active_chunks": 4,
+    "superseded_chunks": 4,
+    "top_active_hit": {
+      "file_name": "Notification_66.pdf",
+      "version": 3,
+      "status": "active",
+      "score": 0.6466
+    }
+  },
+  {
+    "example": "Halal Certification Streamlining",
+    "ingestion_steps": [
+      {
+        "file_name": "Notification_No_23_04_20241_0.pdf",
+        "document_id": "doc_0ec35657979c",
+        "series_id": "series_halal_certification",
+        "version": 1,
+        "chunks_added": 2,
+        "chunks_marked_superseded": 0
+      },
+      {
+        "file_name": "Notification_59.pdf",
+        "document_id": "doc_e48453dde46e",
+        "series_id": "series_halal_certification",
+        "version": 2,
+        "chunks_added": 5,
+        "chunks_marked_superseded": 2
+      },
+      {
+        "file_name": "28_2026_27_Notification.pdf",
+        "document_id": "doc_6feb90f1fec1",
+        "series_id": "series_halal_certification",
+        "version": 3,
+        "chunks_added": 3,
+        "chunks_marked_superseded": 7
+      },
+      {
+        "file_name": "Notification_48_2026_27.pdf",
+        "document_id": "doc_86976c03c8bc",
+        "series_id": "series_halal_certification",
+        "version": 4,
+        "chunks_added": 3,
+        "chunks_marked_superseded": 10
+      }
+    ],
+    "active_chunks": 3,
+    "superseded_chunks": 10,
+    "top_active_hit": {
+      "file_name": "Notification_48_2026_27.pdf",
+      "version": 4,
+      "status": "active",
+      "score": 0.5754
+    }
+  }
+]

@@ -1,0 +1,38 @@
+{
+  "files_found": 52,
+  "files_processed": 52,
+  "unique_documents": 49,
+  "duplicate_files_skipped": 3,
+  "duplicate_file_names": [
+    "Notification_05.pdf",
+    "Notification_47_2026_27_0.pdf",
+    "Notification_No_07_0.pdf"
+  ],
+  "pages_parsed": 151,
+  "ocr_pages": 121,
+  "tables_extracted": 97,
+  "chunks_created": 535,
+  "chunks_added": 0,
+  "chunks_skipped_existing": 535,
+  "chunks_marked_superseded": 0,
+  "collection_count_before": 535,
+  "collection_count_after": 535,
+  "failures": 0,
+  "failure_details": [],
+  "documents_by_type": {
+    "tabular_schedule": 8,
+    "clause_document": 5,
+    "scanned_notice": 28,
+    "circular": 8
+  },
+  "chunks_by_type": {
+    "tabular_schedule": 368,
+    "clause_document": 46,
+    "scanned_notice": 102,
+    "circular": 19
+  },
+  "documents_by_language": {
+    "en": 49
+  },
+  "time_taken_seconds": 65.07
+}
