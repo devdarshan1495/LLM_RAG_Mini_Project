@@ -54,6 +54,34 @@ def run_ingestion(
     doc_metas = [build_document_metadata(d) for d in parsed_docs]
     resolve_series_versions(doc_metas)
 
+    # Reconcile in-memory versions with any prior versions already in ChromaDB
+    # so that files removed from Data/ between runs get their chunks superseded.
+    checked_series: set[str] = set()
+    for meta in doc_metas:
+        sid = meta["series_id"]
+        if sid.startswith("doc_") or sid in checked_series:
+            continue
+        checked_series.add(sid)
+        existing = collection.get(where={"series_id": sid}, include=["metadatas"])
+        if not existing["metadatas"]:
+            continue
+        db_hashes = {m.get("file_hash") for m in existing["metadatas"]}
+        batch_hashes = {m["file_hash"] for m in doc_metas if m["series_id"] == sid}
+        if db_hashes - batch_hashes:  # DB has docs NOT in the current batch
+            max_db_ver = max(m.get("version", 1) for m in existing["metadatas"])
+            series_metas = sorted(
+                [m for m in doc_metas if m["series_id"] == sid],
+                key=lambda m: (m["date"], m["file_name"]),
+            )
+            for offset, m in enumerate(series_metas):
+                m["version"] = max_db_ver + 1 + offset
+            latest = series_metas[-1]
+            for m in series_metas[:-1]:
+                m["status"] = "superseded"
+                m["superseded_by"] = latest["document_id"]
+            latest["status"] = "active"
+            latest["superseded_by"] = ""
+
     all_chunks: list[dict] = []
     superseded_count = 0
     for parsed, meta in zip(parsed_docs, doc_metas):

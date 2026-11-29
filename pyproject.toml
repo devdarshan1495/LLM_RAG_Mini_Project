@@ -18,7 +18,6 @@ dependencies = [
 
 [project.scripts]
 ingest-archive = "llm_rag_mini_project.pipeline:main"
-ingest-parser = "llm_rag_mini_project.ingestion.ingest_parser:main"
 
 [build-system]
 requires = ["uv_build>=0.12.17,<0.13.0"]

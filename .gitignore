@@ -3,10 +3,6 @@
 __pycache__/
 *.py[cod]
 
-# Parser outputs (keep the folder itself in the repo)
-parsed_out/*
-!parsed_out/.gitkeep
-
 # Local build / temp artifacts
 tmp/
 

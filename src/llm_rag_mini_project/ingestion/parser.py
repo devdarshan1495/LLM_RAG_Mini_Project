@@ -11,6 +11,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pdfplumber
 import pymupdf
 
@@ -21,6 +23,52 @@ NOISE_LINE_RE = re.compile(
     r"^(pdfcrowd\.com|PRO version|Are you a developer\?.*HTML to PDF API)$",
     re.IGNORECASE,
 )
+
+
+# ---------------------------------------------------------------------------
+# OCR image preprocessing (ported from the former ingest_parser.py)
+# ---------------------------------------------------------------------------
+
+def _deskew(gray: np.ndarray) -> np.ndarray:
+    """Rotate the image to align text rows horizontally."""
+    scale = 800 / max(gray.shape[1], 1)
+    small = cv2.resize(255 - gray, None, fx=scale, fy=scale)
+    h, w = small.shape
+    best_angle, best_score = 0.0, -1.0
+    for angle in np.arange(-5, 5.01, 0.5):
+        M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
+        rot = cv2.warpAffine(small, M, (w, h))
+        score = float(np.var(rot.sum(axis=1)))
+        if score > best_score:
+            best_angle, best_score = angle, score
+    if abs(best_angle) < 0.3:
+        return gray
+    oh, ow = gray.shape
+    M = cv2.getRotationMatrix2D((ow / 2, oh / 2), best_angle, 1)
+    return cv2.warpAffine(
+        gray, M, (ow, oh),
+        flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=255,
+    )
+
+
+def _preprocess_ocr_image(png_path: Path) -> None:
+    """Remove coloured stamps/signatures, flatten shadows, threshold, and deskew."""
+    bgr = cv2.imread(str(png_path))
+    if bgr is None:
+        return
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    # Erase coloured ink (blue/red stamps and signatures)
+    coloured_ink = (hsv[..., 1] > 110) & (hsv[..., 2] > 40)
+    gray[coloured_ink] = 255
+    # Flatten uneven lighting and shadows
+    bg = cv2.medianBlur(cv2.dilate(gray, np.ones((7, 7), np.uint8)), 21)
+    gray = cv2.divide(gray, bg, scale=255)
+    gray = cv2.medianBlur(gray, 3)
+    # Otsu binarisation removes faint bleed-through
+    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    binary = _deskew(binary)
+    cv2.imwrite(str(png_path), binary)
 
 
 def file_sha256(path: Path) -> str:
@@ -134,8 +182,23 @@ def _is_gapped_row(row: list[dict], min_gap: float = 0.022) -> bool:
     )
 
 
-def _ocr_items_to_text_and_tables(items: list[dict]) -> tuple[str, list[list[list[str]]]]:
-    """Reconstruct visual reading order and extract column-aligned scanned tables."""
+def _detect_two_columns(items: list[dict], gap_threshold: float = 0.06) -> tuple[bool, float]:
+    """Return (True, midpoint_x) if OCR items form two distinct text columns."""
+    if len(items) < 8:
+        return False, 0.5
+    centers = sorted(item["x"] + item["w"] / 2 for item in items)
+    best_gap, best_mid = 0.0, 0.5
+    for i in range(len(centers) - 1):
+        mid = (centers[i] + centers[i + 1]) / 2
+        if 0.25 < mid < 0.75:
+            gap = centers[i + 1] - centers[i]
+            if gap > best_gap:
+                best_gap, best_mid = gap, mid
+    return best_gap > gap_threshold, best_mid
+
+
+def _items_to_text_and_tables_single(items: list[dict]) -> tuple[str, list[list[list[str]]]]:
+    """Core single-column text/table reconstruction from OCR items."""
     if not items:
         return "", []
 
@@ -173,6 +236,22 @@ def _ocr_items_to_text_and_tables(items: list[dict]) -> tuple[str, list[list[lis
     return _clean_text("\n".join(text_lines)), tables
 
 
+def _ocr_items_to_text_and_tables(items: list[dict]) -> tuple[str, list[list[list[str]]]]:
+    """Reconstruct visual reading order, handling two-column layouts."""
+    if not items:
+        return "", []
+
+    is_two_col, col_mid = _detect_two_columns(items)
+    if is_two_col:
+        left = [it for it in items if it["x"] + it["w"] / 2 < col_mid]
+        right = [it for it in items if it["x"] + it["w"] / 2 >= col_mid]
+        lt, ltbl = _items_to_text_and_tables_single(left)
+        rt, rtbl = _items_to_text_and_tables_single(right)
+        return _clean_text("\n".join(t for t in (lt, rt) if t)), ltbl + rtbl
+
+    return _items_to_text_and_tables_single(items)
+
+
 def _extract_born_digital(fitz_page: pymupdf.Page, plumber_page) -> tuple[str, list[list[list[str]]]]:
     """Extract tables via pdfplumber and non-table prose via PyMuPDF."""
     found_tables = plumber_page.find_tables()
@@ -184,18 +263,39 @@ def _extract_born_digital(fitz_page: pymupdf.Page, plumber_page) -> tuple[str, l
             tables.append(cleaned)
             table_bboxes.append(tbl.bbox)
 
-    if not table_bboxes:
+    # Collect all text blocks with their positions
+    all_blocks = [
+        (x0, y0, x1, y1, block_text.strip())
+        for x0, y0, x1, y1, block_text, *_ in fitz_page.get_text("blocks")
+        if isinstance(block_text, str)
+    ]
+
+    # Detect two-column layout from block positions
+    is_two_col = False
+    if len(all_blocks) >= 4:
+        page_w = fitz_page.rect.width
+        mid = page_w / 2
+        left_n = sum(1 for b in all_blocks if (b[0] + b[2]) / 2 < mid * 0.85)
+        right_n = sum(1 for b in all_blocks if (b[0] + b[2]) / 2 > mid * 1.15)
+        is_two_col = left_n >= 2 and right_n >= 2
+
+    # For single-column pages without tables, use PyMuPDF's default reading order
+    if not table_bboxes and not is_two_col:
         return _clean_text(fitz_page.get_text("text")), tables
 
-    # Keep only text blocks outside extracted table bounding boxes to avoid duplication
+    # Filter out blocks inside table bounding boxes
     prose_blocks = []
-    for x0, y0, x1, y1, block_text, *_ in fitz_page.get_text("blocks"):
+    for x0, y0, x1, y1, text in all_blocks:
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        inside_table = any(bx0 <= cx <= bx1 and by0 <= cy <= by1 for bx0, by0, bx1, by1 in table_bboxes)
-        if not inside_table and isinstance(block_text, str):
-            prose_blocks.append(block_text.strip())
+        if not any(bx0 <= cx <= bx1 and by0 <= cy <= by1 for bx0, by0, bx1, by1 in table_bboxes):
+            prose_blocks.append((x0, y0, x1, y1, text))
 
-    return _clean_text("\n".join(prose_blocks)), tables
+    # Sort blocks by column (left then right) for two-column layouts
+    if is_two_col:
+        mid = fitz_page.rect.width / 2
+        prose_blocks.sort(key=lambda b: (0 if (b[0] + b[2]) / 2 < mid else 1, b[1]))
+
+    return _clean_text("\n".join(b[4] for b in prose_blocks)), tables
 
 
 def parse_pdf(pdf_path: Path) -> dict:
@@ -227,6 +327,7 @@ def parse_pdf(pdf_path: Path) -> dict:
                     png = Path(td) / f"page_{idx + 1}.png"
                     pix = fitz_doc[idx].get_pixmap(dpi=OCR_DPI)
                     pix.save(str(png))
+                    _preprocess_ocr_image(png)
                     png_map[idx] = png
                     page_images.append((png, pix.width, pix.height))
                 ocr_items = _run_ocr_batch(page_images)

@@ -8,7 +8,7 @@ End-to-end repeatable PDF ingestion pipeline and parser stage for the Harbourlig
 pyproject.toml                         # project metadata, dependencies & CLI entry points
 uv.lock                                # pinned dependency versions
 requirements.txt                       # pipeline dependencies
-.gitignore                             # ignores .venv/, __pycache__/, .DS_Store, parsed_out/*
+.gitignore                             # ignores .venv/, __pycache__/, .DS_Store
 README.md
 Data/                                  # source PDFs (52 files)
 chroma_db/                             # persistent ChromaDB vector index
@@ -24,9 +24,8 @@ src/llm_rag_mini_project/
     pipeline.py                        # end-to-end ingestion CLI (`ingest-archive`)
     ingestion/
         __init__.py
-        parser.py                      # PyMuPDF + pdfplumber tables + Tesseract TSV OCR
+        parser.py                      # PyMuPDF + pdfplumber tables + Tesseract OCR + stamp removal + deskew
         metadata.py                    # title, ISO date, language, doc type & version series
-        ingest_parser.py               # standalone Task 1 Tesseract + OpenCV parser (`ingest-parser`)
     chunking/
         __init__.py
         chunker.py                     # row-aware, clause-aware, fixed-window & bilingual chunkers
@@ -49,7 +48,7 @@ uv sync
 
 ### OCR Engine (Tesseract)
 
-Both `parser.py` and `ingest_parser.py` use **Tesseract** (`--oem 1`, English by default via `OCR_LANG = "eng"`, or `"eng+hin"` for mixed English/Hindi PDFs):
+`parser.py` uses **Tesseract** (`--oem 1`, English by default via `OCR_LANG = "eng"`, or `"eng+hin"` for mixed English/Hindi PDFs):
 
 ```bash
 # macOS
@@ -73,36 +72,18 @@ tesseract --list-langs
 
 ```bash
 # Run unit self-checks
-.venv/bin/python tests/test_pipeline.py
+uv run python tests/test_pipeline.py
+# or: python3 tests/test_pipeline.py  (with package installed via pip install -e .)
 
 # Run 1: fresh full ingestion (populates chroma_db/ and outputs/vector_export.jsonl)
-.venv/bin/python -m llm_rag_mini_project.pipeline --reset --report outputs/ingestion_report_run1.json
+uv run python -m llm_rag_mini_project.pipeline --reset --report outputs/ingestion_report_run1.json
 
 # Run 2: rerun without --reset to verify idempotency (chunks_added == 0)
-.venv/bin/python -m llm_rag_mini_project.pipeline --report outputs/ingestion_report_run2.json
+uv run python -m llm_rag_mini_project.pipeline --report outputs/ingestion_report_run2.json
 
 # Run chunking experiment and version update + query demo
-.venv/bin/python scripts/run_experiment.py
-.venv/bin/python scripts/run_demo.py
+uv run python scripts/run_experiment.py
+uv run python scripts/run_demo.py
 ```
 
-### Option B: Standalone Parser Stage (`ingest_parser.py` via `uv`)
 
-```bash
-uv run ingest-parser
-# or
-uv run python -m llm_rag_mini_project.ingestion.ingest_parser
-```
-
-Defaults (defined as constants at the top of `src/llm_rag_mini_project/ingestion/ingest_parser.py`):
-
-| Setting | Value | Meaning |
-| --- | --- | --- |
-| `INPUT_DIR` | `<project>/Data` | source PDFs |
-| `OUTPUT_DIR` | `<project>/parsed_out` | created automatically, always used |
-| `PROCESS_ALL` | `True` | whole archive, no sampling |
-| `LANG` | `eng` | English OCR |
-| `WORKERS` | CPU count - 1 | parallel parsing |
-| `FORCE` | `False` | reuse cached documents |
-
-Outputs in `parsed_out/`: `pages.jsonl`, `tables.jsonl`, `manifest.csv`, `report.json`, `docs/*.json` (cache), and `tables/*.csv`. Re-running skips PDFs already present in the cache.
